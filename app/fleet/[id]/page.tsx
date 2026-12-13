@@ -71,7 +71,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      url: `https://transport.nismara.web.id/fleet/${id}`,
+      url: `https://transport.nismara.web.id/fleet/${encodeURIComponent(id)}`,
       siteName: "Nismara Transport",
       locale: "id_ID",
       images: [

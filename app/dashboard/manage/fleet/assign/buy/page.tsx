@@ -15,6 +15,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import Link from "next/link";
+import { FLEET_ID_ERROR_MESSAGE, normalizeFleetId } from "@/lib/fleetId";
 
 export default function BuyFleetPage() {
   const router = useRouter();
@@ -96,12 +97,19 @@ export default function BuyFleetPage() {
   };
 
   const handleSave = async () => {
+    const normalizedId = normalizeFleetId(formData.id);
+    if (!normalizedId) {
+      showToast(FLEET_ID_ERROR_MESSAGE, "error");
+      return;
+    }
+
     setIsSaving(true);
     try {
       const fleet_name = `${selectedBrand.name} ${selectedModel.name}`;
       
       const payload = {
         ...formData,
+        id: normalizedId,
         fleet_name,
         game_id: selectedModel.game_id.toString(),
         model: selectedModel._id,
@@ -113,7 +121,10 @@ export default function BuyFleetPage() {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error("Gagal membeli fleet");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Gagal membeli fleet");
+      }
       
       showToast("Kendaraan berhasil dibeli!", "success");
       
@@ -121,7 +132,10 @@ export default function BuyFleetPage() {
         router.push("/dashboard/manage/fleet/assign");
       }, 1000);
     } catch (error) {
-      showToast("Gagal menyimpan pembelian.", "error");
+      showToast(
+        error instanceof Error ? error.message : "Gagal menyimpan pembelian.",
+        "error",
+      );
       setIsSaving(false);
     }
   };
@@ -356,11 +370,16 @@ export default function BuyFleetPage() {
                         </label>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           value={formData.id}
                           onChange={(e) => setFormData({ ...formData, id: e.target.value })}
                           className="w-full bg-white/5 border border-border rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-amber-500 transition-all"
-                          placeholder="e.g. F-001"
+                          placeholder="e.g. 103622"
                         />
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-foreground/40 mt-1.5">
+                          Hanya angka 0-9, tanpa simbol # atau !
+                        </p>
                       </div>
                       <div className="col-span-2 md:col-span-1">
                         <label className="block text-[10px] font-black text-foreground/40 uppercase tracking-widest mb-2">
@@ -474,7 +493,7 @@ export default function BuyFleetPage() {
                     <div className="pt-8 flex justify-end gap-3">
                       <button
                         onClick={handleSave}
-                        disabled={isSaving || !formData.id || !formData.fleet_number}
+                        disabled={isSaving || !normalizeFleetId(formData.id) || !formData.fleet_number}
                         className="inline-flex items-center gap-2 px-8 py-4 bg-amber-500 hover:bg-amber-600 text-white shadow-[0_0_20px_rgba(245,158,11,0.2)] hover:shadow-[0_0_30px_rgba(245,158,11,0.4)] disabled:opacity-50 disabled:shadow-none rounded-xl font-black text-xs uppercase tracking-widest transition-all"
                       >
                         {isSaving ? "Processing..." : "Confirm & Buy"}

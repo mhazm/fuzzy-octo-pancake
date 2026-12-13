@@ -5,6 +5,7 @@ import { ExternalLink, CheckCircle, Clock, Truck, Loader2, AlertTriangle, Histor
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { useNotification } from "@/components/ui/NotificationProvider";
+import { FLEET_ID_ERROR_MESSAGE, isValidFleetId, normalizeFleetId } from "@/lib/fleetId";
 
 export default function OrderListClient({ orders, historyOrders = [], managerDiscordId, guildId }: { orders: any[], historyOrders?: any[], managerDiscordId: string, guildId: string }) {
   const router = useRouter();
@@ -50,6 +51,11 @@ export default function OrderListClient({ orders, historyOrders = [], managerDis
       showNotification("error", "ID Truk Trucky tidak boleh kosong!");
       return;
     }
+    const normalizedTruckyId = normalizeFleetId(truckyId);
+    if (!normalizedTruckyId) {
+      showNotification("error", FLEET_ID_ERROR_MESSAGE);
+      return;
+    }
     
     setProcessingId(selectedOrderId);
     try {
@@ -58,7 +64,7 @@ export default function OrderListClient({ orders, historyOrders = [], managerDis
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           platNumber: platNumber.trim(),
-          truckyId: truckyId.trim()
+          truckyId: normalizedTruckyId
         })
       });
       if (!res.ok) {
@@ -275,11 +281,16 @@ export default function OrderListClient({ orders, historyOrders = [], managerDis
               <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Trucky Vehicle ID (Wajib)</label>
               <input 
                 type="text" 
+                inputMode="numeric"
+                pattern="[0-9]*"
                 value={truckyId}
                 onChange={(e) => setTruckyId(e.target.value)}
-                placeholder="ID Truk dari sistem Trucky"
+                placeholder="Contoh: 103622"
                 className="w-full px-4 py-3 bg-background border border-border rounded-xl font-bold placeholder:font-normal focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all"
               />
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Hanya angka 0-9, tanpa simbol # atau !
+              </p>
             </div>
           </div>
 
@@ -293,7 +304,7 @@ export default function OrderListClient({ orders, historyOrders = [], managerDis
             </button>
             <button 
               onClick={handleComplete}
-              disabled={!!processingId || !platNumber.trim() || !truckyId.trim()}
+              disabled={!!processingId || !platNumber.trim() || !isValidFleetId(truckyId)}
               className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold uppercase tracking-wider transition-all disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/40 hover:-translate-y-0.5 disabled:hover:translate-y-0"
             >
               {processingId ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle size={16} />} 

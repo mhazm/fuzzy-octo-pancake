@@ -5,6 +5,7 @@ import "@/lib/models/FleetStore";
 import "@/lib/models/User";
 import "@/lib/models/FleetBrand";
 import { revalidatePath } from "next/cache";
+import { FLEET_ID_ERROR_MESSAGE, normalizeFleetId } from "@/lib/fleetId";
 
 import dbConnect from "@/lib/mongoose";
 
@@ -19,6 +20,32 @@ export async function PATCH(
     await dbConnect();
     const { id } = await params;
     const body = await request.json();
+
+    // _id tidak boleh ikut di-$set (immutable field di MongoDB)
+    delete body._id;
+
+    if (body.id !== undefined) {
+      const fleetId = normalizeFleetId(body.id);
+      if (!fleetId) {
+        return NextResponse.json(
+          { error: FLEET_ID_ERROR_MESSAGE },
+          { status: 400 },
+        );
+      }
+
+      const duplicateFleet = await Fleet.findOne({
+        id: fleetId,
+        _id: { $ne: id },
+      });
+      if (duplicateFleet) {
+        return NextResponse.json(
+          { error: `Kendaraan dengan ID Trucky ${fleetId} sudah terdaftar di sistem!` },
+          { status: 400 },
+        );
+      }
+
+      body.id = fleetId;
+    }
 
     // Pastikan jika owner dikosongkan dari form (string kosong), diset ke null
     if (body.owner === "") {

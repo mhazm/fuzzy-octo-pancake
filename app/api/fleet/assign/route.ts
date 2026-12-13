@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Fleet from "@/lib/models/Fleet";
 import FleetStore from "@/lib/models/FleetStore";
 import { formatFleetNumber } from "@/lib/fleetNumber";
+import { FLEET_ID_ERROR_MESSAGE, normalizeFleetId } from "@/lib/fleetId";
 import "@/lib/models/FleetStore"; // Ensure it's registered for populate
 import "@/lib/models/User"; // Ensure it's registered for populate
 import "@/lib/models/FleetBrand";
@@ -45,9 +46,10 @@ export async function POST(request: Request) {
   try {
     await dbConnect();
     const data = await request.json();
+    const fleetId = normalizeFleetId(data.id);
 
     if (
-      !data.id ||
+      !fleetId ||
       !data.fleet_name ||
       !data.game_id ||
       !data.fleet_number ||
@@ -55,12 +57,16 @@ export async function POST(request: Request) {
       data.odometer === undefined
     ) {
       return NextResponse.json(
-        { error: "Kolom wajib belum diisi" },
+        {
+          error: fleetId
+            ? "Kolom wajib belum diisi"
+            : FLEET_ID_ERROR_MESSAGE,
+        },
         { status: 400 },
       );
     }
 
-    const existingFleet = await Fleet.findOne({ id: data.id });
+    const existingFleet = await Fleet.findOne({ id: fleetId });
     if (existingFleet) {
       return NextResponse.json(
         { error: "Kendaraan dengan ID Trucky tersebut sudah terdaftar di sistem!" },
@@ -77,7 +83,7 @@ export async function POST(request: Request) {
     );
 
     const newFleet = await Fleet.create({
-      id: data.id,
+      id: fleetId,
       fleet_name: data.fleet_name,
       game_id: data.game_id,
       fleet_number: formattedPlatNumber,

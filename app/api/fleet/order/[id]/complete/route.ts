@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import FleetOrder from "@/lib/models/FleetOrder";
 import FleetStore from "@/lib/models/FleetStore";
 import { FLEET_MAINTENANCE_INTERVALS } from "@/lib/fleetMaintenance";
+import { FLEET_ID_ERROR_MESSAGE, normalizeFleetId } from "@/lib/fleetId";
 import Transaction from "@/lib/models/Transaction";
 import Fleet from "@/lib/models/Fleet";
 import { formatFleetNumber } from "@/lib/fleetNumber";
@@ -61,7 +62,7 @@ export async function POST(
 
     const body = await request.json();
     const rawPlatNumber = body.platNumber || "";
-    const truckyId = body.truckyId;
+    const truckyId = normalizeFleetId(body.truckyId);
 
     if (!rawPlatNumber.trim()) {
       return NextResponse.json(
@@ -72,7 +73,7 @@ export async function POST(
 
     if (!truckyId) {
       return NextResponse.json(
-        { error: "ID Truk (Trucky ID) harus diisi" },
+        { error: FLEET_ID_ERROR_MESSAGE },
         { status: 400 },
       );
     }
@@ -123,14 +124,14 @@ export async function POST(
     // Uniqueness check: pastikan ID Trucky dan Plat Nomor belum pernah dipakai
     const duplicateFleet = await Fleet.findOne({
       $or: [
-        { id: String(truckyId) },
+        { id: truckyId },
         { fleet_number: platNumber }
       ]
     });
 
     if (duplicateFleet) {
       await FleetOrder.updateOne({ _id: order._id }, { $set: { status: "claimed" } });
-      const isIdDup = duplicateFleet.id === String(truckyId);
+      const isIdDup = duplicateFleet.id === truckyId;
       return NextResponse.json(
         { error: isIdDup ? `Kendaraan dengan ID Trucky ${truckyId} sudah terdaftar di sistem!` : `Plat nomor ${platNumber} sudah digunakan oleh armada lain!` },
         { status: 400 }
@@ -228,7 +229,7 @@ export async function POST(
     const fleetName = `${brandName}${order.fleetStoreId.name}`.trim();
 
     const createdFleet = await Fleet.create({
-      id: String(truckyId),
+      id: truckyId,
       fleet_name: fleetName,
       game_id: String(order.fleetStoreId.game_id),
       fleet_number: platNumber,

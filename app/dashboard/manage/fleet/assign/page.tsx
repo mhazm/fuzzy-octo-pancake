@@ -17,6 +17,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
+import { FLEET_ID_ERROR_MESSAGE, normalizeFleetId } from "@/lib/fleetId";
 
 export default function FleetAssignManager() {
   const router = useRouter();
@@ -129,6 +130,12 @@ export default function FleetAssignManager() {
   };
 
   const handleSave = async () => {
+    const normalizedId = normalizeFleetId(formData.id);
+    if (!normalizedId) {
+      showToast(FLEET_ID_ERROR_MESSAGE, "error");
+      return;
+    }
+
     setIsSaving(true);
     try {
       const url = isEditMode
@@ -139,17 +146,23 @@ export default function FleetAssignManager() {
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, id: normalizedId }),
       });
 
-      if (!res.ok) throw new Error("Gagal menyimpan data");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Gagal menyimpan data");
+      }
 
       showToast("Fleet berhasil diupdate!", "success");
       setIsModalOpen(false);
       fetchData();
       router.refresh();
     } catch (error) {
-      showToast("Gagal menyimpan fleet.", "error");
+      showToast(
+        error instanceof Error ? error.message : "Gagal menyimpan fleet.",
+        "error",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -444,13 +457,18 @@ export default function FleetAssignManager() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   value={formData.id}
                   onChange={(e) =>
                     setFormData({ ...formData, id: e.target.value })
                   }
                   className="w-full bg-white/5 border border-border rounded-xl px-4 py-3 text-foreground focus:outline-none focus:border-amber-500 transition-all"
-                  placeholder="e.g. F-001"
+                  placeholder="e.g. 103622"
                 />
+                <p className="text-[10px] font-bold uppercase tracking-widest text-foreground/40 mt-1.5">
+                  Hanya angka 0-9, tanpa simbol # atau !
+                </p>
               </div>
               <div className="col-span-1">
                 <label className="block text-[10px] font-black text-foreground/40 uppercase tracking-widest mb-2">
@@ -693,7 +711,7 @@ export default function FleetAssignManager() {
               </button>
               <button
                 onClick={handleSave}
-                disabled={isSaving || !formData.id}
+                disabled={isSaving || !normalizeFleetId(formData.id)}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 border border-amber-500/20 disabled:opacity-50 rounded-xl font-black text-xs uppercase tracking-widest transition-all"
               >
                 {isSaving ? (

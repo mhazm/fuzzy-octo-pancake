@@ -1152,7 +1152,7 @@ export default async function JobDetailPage(props: {
                       Kendaraan
                     </span>
                     <Link
-                      href={`/fleet/${internalFleet.id}`}
+                      href={`/fleet/${encodeURIComponent(internalFleet.id)}`}
                       className="text-primary hover:underline font-medium text-sm flex items-center gap-1 w-fit"
                     >
                       {internalFleet.brandInfo?.name || "-"}{" "}

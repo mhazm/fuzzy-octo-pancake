@@ -699,7 +699,7 @@ export default function FleetListClient({ fleets }: FleetListClientProps) {
 
             return (
               <Link
-                href={`/dashboard/garage/fleet/${fleet.id}`}
+                href={`/dashboard/garage/fleet/${encodeURIComponent(fleet.id)}`}
                 key={fleet._id}
                 className={`bg-card rounded-2xl overflow-hidden shadow-lg group transition-all duration-300 flex flex-col border ${
                   isCritical
