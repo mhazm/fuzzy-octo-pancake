@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { X, Gift, Volume2, VolumeX } from "lucide-react";
 import type { SantaStatus } from "./FlyingSantaSleigh";
 
@@ -106,6 +107,8 @@ export default function WinterDispatchWidget({
   const [open, setOpen] = useState(false);
   const [clock, setClock] = useState<JakartaClock | null>(null);
   const celebratedRef = useRef(false);
+  const pathname = usePathname();
+  const isDashboard = Boolean(pathname?.startsWith("/dashboard"));
 
   useEffect(() => {
     setClock(computeJakartaClock());
@@ -148,7 +151,11 @@ export default function WinterDispatchWidget({
     : `${clock.days}h ${pad2(clock.hours)}:${pad2(clock.minutes)}:${pad2(clock.seconds)}`;
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end gap-2.5">
+    <div
+      className={`fixed right-4 sm:right-5 z-50 flex flex-col items-end gap-2.5 ${
+        isDashboard ? "bottom-20 xl:bottom-5" : "bottom-4 sm:bottom-5"
+      }`}
+    >
       {open && (
         <div
           role="dialog"
@@ -160,7 +167,7 @@ export default function WinterDispatchWidget({
             className="h-[2px] w-full bg-gradient-to-r from-[#1E4D3F] via-[#D9B26F] to-[#B83B47]"
           />
 
-          <div className="p-4 sm:p-5 space-y-4">
+          <div className="p-4 sm:p-5 space-y-4 max-h-[calc(100dvh-9rem)] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8A5D18] dark:text-[#E2BF7D]">
