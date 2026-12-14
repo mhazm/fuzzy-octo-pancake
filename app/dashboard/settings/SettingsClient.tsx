@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useState, useEffect, useRef } from "react"; // Tambahkan useEffect
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   updateProfile,
   getUserSettings,
@@ -11,6 +12,7 @@ import {
   submitHaulmpApplication,
   cancelHaulmpApplication,
   generateTrackerToken,
+  enrollCompanionBetaTester,
 } from "./actions"; // Import actions TMP, HaulMP & Tracker
 import {
   User,
@@ -60,6 +62,7 @@ import {
 
 export default function SettingsClient() {
   const { data: session, update } = useSession();
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true); // State loading awal
   const [message, setMessage] = useState<{
@@ -115,6 +118,9 @@ export default function SettingsClient() {
   const [trackerVersion, setTrackerVersion] = useState<string | null>(null);
   const [isGeneratingToken, setIsGeneratingToken] = useState(false);
   const [showTrackerToken, setShowTrackerToken] = useState(false);
+  const [isBetaTester, setIsBetaTester] = useState(false);
+  const [betaTesterConfigured, setBetaTesterConfigured] = useState(true);
+  const [isEnrollingBeta, setIsEnrollingBeta] = useState(false);
 
   // State form
   const [name, setName] = useState("");
@@ -204,6 +210,8 @@ export default function SettingsClient() {
         setTrackerToken((data as any).trackerToken || null);
         setTrackerLastSync((data as any).trackerLastSync || null);
         setTrackerVersion((data as any).trackerVersion || null);
+        setIsBetaTester(Boolean((data as any).testParticipation));
+        setBetaTesterConfigured(Boolean((data as any).betaTesterConfigured));
       }
       setIsInitialLoading(false);
     }
@@ -298,6 +306,30 @@ export default function SettingsClient() {
       await showAlert("Terjadi kesalahan saat membatalkan pengajuan.", "error");
     } finally {
       setIsCancellingHaulmp(false);
+    }
+  };
+
+  const handleEnrollBetaTester = async () => {
+    setIsEnrollingBeta(true);
+    try {
+      const result = await enrollCompanionBetaTester();
+      if (result.success) {
+        setIsBetaTester(true);
+        try {
+          await update();
+        } catch {
+          // ignore session refresh warning
+        }
+        router.refresh();
+        await showAlert(result.message);
+      } else {
+        await showAlert(result.message, "error");
+      }
+    } catch (error) {
+      console.error(error);
+      await showAlert("Terjadi gangguan saat mendaftar Beta Tester. Silakan coba lagi.", "error");
+    } finally {
+      setIsEnrollingBeta(false);
     }
   };
 
@@ -1259,33 +1291,77 @@ export default function SettingsClient() {
               </div>
             )}
 
-            {/* NISMARA TRACKER CALLOUT BANNER */}
-            {(isDriver || (session?.user as any)?.isDriver) && Boolean((session?.user as any)?.test_participation) && (
-              <div className="glass-panel p-6 rounded-[2rem] border-cyan-500/30 bg-gradient-to-r from-cyan-950/30 via-black/40 to-black/40 flex items-center justify-between flex-wrap gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-                    <Radio className="w-6 h-6 animate-pulse" />
+            {/* NISMARA COMPANION BETA TESTER / TRACKER HUB */}
+            {(isDriver || (session?.user as any)?.isDriver) && (
+              isBetaTester || Boolean((session?.user as any)?.test_participation) ? (
+                <div className="glass-panel p-6 rounded-[2rem] border-cyan-500/30 bg-gradient-to-r from-cyan-950/30 via-black/40 to-black/40 flex items-center justify-between flex-wrap gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+                      <Radio className="w-6 h-6 animate-pulse" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-foreground flex items-center gap-2 flex-wrap">
+                        Nismara Companion & Tracker Hub
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                          Beta Tester Aktif
+                        </span>
+                      </h3>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Unduh aplikasi Nismara Companion untuk Windows & Linux, pantau status pengiriman, dan kelola akses akun Anda.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                      Nismara Tracker & Companion Hub
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                        Menu Baru
-                      </span>
-                    </h3>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      Kelola Driver Token Anda, pantau sinkronisasi in-game, dan unduh Nismara Companion untuk Windows, Linux, & macOS.
-                    </p>
-                  </div>
+                  <Link
+                    href="/dashboard/tracker"
+                    className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    <span>Buka Tracker Hub</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <Link
-                  href="/dashboard/tracker"
-                  className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:scale-[1.02] active:scale-[0.98]"
-                >
-                  <span>Buka Tracker Hub</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
-              </div>
+              ) : (
+                <div className="glass-panel p-6 rounded-[2rem] border-cyan-500/30 bg-gradient-to-r from-cyan-950/25 via-indigo-950/20 to-black/40 flex items-center justify-between flex-wrap gap-4">
+                  <div className="flex items-start gap-4 max-w-2xl">
+                    <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+                      <Sparkles className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-foreground flex items-center gap-2 flex-wrap">
+                        Program Beta Tester Nismara Companion
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          Terbuka untuk Driver
+                        </span>
+                      </h3>
+                      <p className="text-xs text-gray-300 mt-1 leading-relaxed">
+                        Seluruh driver Nismara kini bisa mencoba aplikasi Nismara Companion untuk pencatatan perjalanan otomatis, Companion Phone di dalam game, dan overlay kabin. Ambil role Beta Tester di Discord untuk langsung membuka akses Tracker Hub di akun Anda.
+                      </p>
+                      {!betaTesterConfigured && (
+                        <p className="text-[11px] text-amber-400 mt-2">
+                          Role Beta Tester sedang disiapkan oleh manajemen. Silakan coba beberapa saat lagi.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleEnrollBetaTester}
+                    disabled={isEnrollingBeta || !betaTesterConfigured}
+                    className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed text-black font-extrabold text-xs flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/20 hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
+                  >
+                    {isEnrollingBeta ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Memproses Role Discord...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-4 h-4" />
+                        <span>Ambil Role & Gabung Beta Tester</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )
             )}
           </div>
         )}

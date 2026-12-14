@@ -194,6 +194,7 @@ export interface WebConfig {
     storingHeadRoleId: string;
     storingStaffRoleId: string;
     storingMemberRoleId: string;
+    betaTesterRoleId: string;
   };
   features: {
     seasonTheme: SeasonThemeMode;
@@ -254,6 +255,7 @@ export function getEnvWebConfigDefaults(): WebConfig {
       storingHeadRoleId: strEnv("DISCORD_STORING_HEAD_ROLE_ID"),
       storingStaffRoleId: strEnv("DISCORD_STORING_STAFF_ROLE_ID"),
       storingMemberRoleId: strEnv("DISCORD_STORING_MEMBER_ROLE_ID"),
+      betaTesterRoleId: strEnv("DISCORD_BETA_TESTER_ROLE_ID"),
     },
     features: {
       seasonTheme:
@@ -608,6 +610,10 @@ function mergeConfig(stored: any): WebConfig {
       storingMemberRoleId: pickStr(
         stored.discordRoles?.storingMemberRoleId,
         def.discordRoles.storingMemberRoleId
+      ),
+      betaTesterRoleId: pickStr(
+        stored.discordRoles?.betaTesterRoleId,
+        def.discordRoles.betaTesterRoleId
       ),
     },
     features: (() => {

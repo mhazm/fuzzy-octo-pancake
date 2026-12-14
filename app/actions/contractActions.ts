@@ -5,9 +5,62 @@ import { ObjectId } from "mongodb";
 import { revalidatePath } from "next/cache";
 import { deleteFileFromR2 } from "@/lib/r2";
 import { parseWIBDate } from "@/lib/utils";
+import { redis } from "@/lib/redis";
 
 type ContractCategory = "truck" | "coach";
 type CoachMarketFilter = "all" | "company" | "tourist";
+type MilestoneMetric = "jobs" | "distance" | "both";
+
+function sanitizeContractRepBoost(raw: unknown): 1 | 1.5 | 2 {
+  const n = Number(raw);
+  if (n === 2) return 2;
+  if (n === 1.5) return 1.5;
+  return 1;
+}
+
+function sanitizeMilestoneBonus(raw: any, existing?: any) {
+  if (!raw || typeof raw !== "object" || !raw.enabled) {
+    return {
+      enabled: false,
+      metric: "jobs" as MilestoneMetric,
+      tiers: [],
+      applied: Boolean(existing?.applied),
+      achievedTierLabel: existing?.achievedTierLabel || null,
+      appliedDelta: Number(existing?.appliedDelta || 0),
+      appliedAt: existing?.appliedAt || null,
+    };
+  }
+  const metric: MilestoneMetric =
+    raw.metric === "distance" || raw.metric === "both" ? raw.metric : "jobs";
+  const rawTiers = Array.isArray(raw.tiers) ? raw.tiers.slice(0, 5) : [];
+  const tiers = rawTiers
+    .map((t: any, idx: number) => ({
+      label: String(t?.label || `Tier ${idx + 1}`).trim().slice(0, 32),
+      targetJobs: Math.max(0, Math.floor(Number(t?.targetJobs || 0))),
+      targetDistanceKm: Math.max(0, Math.floor(Number(t?.targetDistanceKm || 0))),
+      bonusPct: Math.max(0, Math.min(10, Number(t?.bonusPct || 0))),
+    }))
+    .filter((t: any) => t.bonusPct > 0 && (t.targetJobs > 0 || t.targetDistanceKm > 0));
+
+  return {
+    enabled: tiers.length > 0,
+    metric,
+    tiers,
+    applied: Boolean(existing?.applied),
+    achievedTierLabel: existing?.achievedTierLabel || null,
+    appliedDelta: Number(existing?.appliedDelta || 0),
+    appliedAt: existing?.appliedAt || null,
+  };
+}
+
+async function invalidateActiveContractsCache() {
+  if (!process.env.REDIS_URL) return;
+  try {
+    await redis.del("cache:web:companies:active_contracts");
+  } catch {
+    // Fail-open
+  }
+}
 
 function normalizeCities(input: unknown): string[] {
   let raw: string[] = [];
@@ -52,6 +105,11 @@ export async function createContractAction(formData: any) {
     contractName,
     contractCategory: rawCategory,
     companyName,
+    companyBrandSlug: rawBrandSlug,
+    companyAliases: rawAliases,
+    companyLogoUrl: rawLogoUrl,
+    reputationBoostMultiplier: rawRepBoost,
+    milestoneBonus: rawMilestone,
     targetCities: rawCities,
     coachMarketFilter: rawFilter,
     minPassengers: rawMinPax,
@@ -108,12 +166,50 @@ export async function createContractAction(formData: any) {
   const isCurrentlyActive = !isSched || startDt <= now;
   const isTrulyScheduled = isSched && startDt > now;
 
+  // Resolve official company brand metadata (if Truck contract)
+  let companyBrandSlug = !isCoach ? String(rawBrandSlug || "").trim().toLowerCase() : "";
+  let companyAliases: string[] = !isCoach && Array.isArray(rawAliases)
+    ? rawAliases.map((a: unknown) => String(a || "").trim().toLowerCase()).filter(Boolean)
+    : [];
+  let companyLogoUrl = !isCoach ? String(rawLogoUrl || "").trim() : "";
+
+  if (!isCoach && (!companyBrandSlug || companyAliases.length === 0)) {
+    const matchedBrand = await db.collection("companyreputations").findOne(
+      {
+        guildId: guildId || process.env.DISCORD_GUILD_ID || "863959415702028318",
+        gameId: String(gameId),
+        $or: [
+          ...(companyBrandSlug ? [{ brandSlug: companyBrandSlug }] : []),
+          { normalizedNames: finalCompanyName.toLowerCase() },
+        ],
+      },
+      { projection: { brandSlug: 1, aliases: 1, logoUrl: 1 } }
+    );
+    if (matchedBrand) {
+      companyBrandSlug = String(matchedBrand.brandSlug || "");
+      companyAliases = Array.isArray(matchedBrand.aliases)
+        ? matchedBrand.aliases.map((a: unknown) => String(a || "").toLowerCase())
+        : [];
+      if (!companyLogoUrl && matchedBrand.logoUrl) {
+        companyLogoUrl = String(matchedBrand.logoUrl);
+      }
+    }
+  }
+
+  const reputationBoostMultiplier = isCoach ? 1 : sanitizeContractRepBoost(rawRepBoost);
+  const milestoneBonus = isCoach ? sanitizeMilestoneBonus(null) : sanitizeMilestoneBonus(rawMilestone);
+
   try {
     await db.collection("contracts").insertOne({
       guildId,
       contractName: String(contractName).trim(),
       contractCategory,
       companyName: finalCompanyName,
+      companyBrandSlug,
+      companyAliases,
+      companyLogoUrl,
+      reputationBoostMultiplier,
+      milestoneBonus,
       targetCities,
       coachMarketFilter,
       minPassengers,
@@ -224,6 +320,33 @@ export async function createContractAction(formData: any) {
           });
         }
 
+        if (!isCoach && reputationBoostMultiplier > 1) {
+          embedFields.push({
+            name: "Boost Reputasi Mitra",
+            value: `Kenaikan reputasi **${finalCompanyName}** dipercepat **${reputationBoostMultiplier}x** selama kontrak berlangsung`,
+            inline: false,
+          });
+        }
+
+        if (!isCoach && milestoneBonus.enabled && milestoneBonus.tiers.length > 0) {
+          const msSummary = milestoneBonus.tiers
+            .map((t: any) => {
+              const req =
+                milestoneBonus.metric === "distance"
+                  ? `${Number(t.targetDistanceKm).toLocaleString("id-ID")} km`
+                  : milestoneBonus.metric === "both"
+                  ? `${t.targetJobs} job & ${Number(t.targetDistanceKm).toLocaleString("id-ID")} km`
+                  : `${t.targetJobs} job`;
+              return `${t.label} (${req}: +${t.bonusPct}%)`;
+            })
+            .join(" • ");
+          embedFields.push({
+            name: "Milestone Bonus Penutupan",
+            value: msSummary,
+            inline: false,
+          });
+        }
+
         await fetch(
           `https://discord.com/api/v10/channels/${channelId}/messages`,
           {
@@ -329,8 +452,10 @@ export async function createContractAction(formData: any) {
     }
   }
 
+  await invalidateActiveContractsCache();
   revalidatePath("/dashboard/manage/events/contracts");
   revalidatePath("/special-contracts");
+  revalidatePath("/companies");
   revalidatePath("/calendar");
 }
 
@@ -407,6 +532,62 @@ export async function updateContractAction(
           ? Boolean(existingContract.drivingScoreBonus.requireRealMiles)
           : true;
 
+    // Resolve official company brand metadata on edit (preserving locked reputationBoostMultiplier)
+    let companyBrandSlug = !isCoach
+      ? String(rawData.companyBrandSlug ?? existingContract?.companyBrandSlug ?? "")
+          .trim()
+          .toLowerCase()
+      : "";
+    let companyAliases: string[] = [];
+    if (!isCoach && rawData.companyAliases) {
+      try {
+        const parsed = JSON.parse(String(rawData.companyAliases));
+        if (Array.isArray(parsed)) {
+          companyAliases = parsed.map((a: unknown) => String(a || "").trim().toLowerCase()).filter(Boolean);
+        }
+      } catch {
+        companyAliases = [];
+      }
+    } else if (!isCoach && Array.isArray(existingContract?.companyAliases)) {
+      companyAliases = existingContract.companyAliases;
+    }
+    let companyLogoUrl = !isCoach
+      ? String(rawData.companyLogoUrl ?? existingContract?.companyLogoUrl ?? "").trim()
+      : "";
+
+    if (!isCoach && finalCompanyName) {
+      const matchedBrand = await db.collection("companyreputations").findOne(
+        {
+          guildId: existingContract?.guildId || process.env.DISCORD_GUILD_ID || "863959415702028318",
+          gameId: String(rawData.gameId),
+          $or: [
+            ...(companyBrandSlug ? [{ brandSlug: companyBrandSlug }] : []),
+            { normalizedNames: finalCompanyName.toLowerCase() },
+          ],
+        },
+        { projection: { brandSlug: 1, aliases: 1, logoUrl: 1 } }
+      );
+      if (matchedBrand) {
+        companyBrandSlug = String(matchedBrand.brandSlug || "");
+        companyAliases = Array.isArray(matchedBrand.aliases)
+          ? matchedBrand.aliases.map((a: unknown) => String(a || "").toLowerCase())
+          : [];
+        companyLogoUrl = String(matchedBrand.logoUrl || companyLogoUrl || "");
+      }
+    }
+
+    let parsedMilestone = existingContract?.milestoneBonus || sanitizeMilestoneBonus(null);
+    if (!isCoach && rawData.milestoneBonusJson && !existingContract?.milestoneBonus?.applied) {
+      try {
+        const rawMs = JSON.parse(String(rawData.milestoneBonusJson));
+        parsedMilestone = sanitizeMilestoneBonus(rawMs, existingContract?.milestoneBonus);
+      } catch {
+        // keep existing
+      }
+    } else if (isCoach) {
+      parsedMilestone = sanitizeMilestoneBonus(null);
+    }
+
     await db.collection("contracts").updateOne(
       { _id: new ObjectId(contractId) },
       {
@@ -414,6 +595,10 @@ export async function updateContractAction(
           contractName: String(rawData.contractName || "").trim(),
           contractCategory,
           companyName: finalCompanyName,
+          companyBrandSlug,
+          companyAliases,
+          companyLogoUrl,
+          milestoneBonus: parsedMilestone,
           targetCities,
           coachMarketFilter,
           minPassengers,
@@ -455,8 +640,10 @@ export async function updateContractAction(
     };
   }
 
+  await invalidateActiveContractsCache();
   revalidatePath("/dashboard/manage/events/contracts");
   revalidatePath("/special-contracts");
+  revalidatePath("/companies");
   if (existingSlug) {
     revalidatePath(`/special-contracts/${existingSlug}`);
   }
@@ -481,8 +668,10 @@ export async function closeContractAction(contractId: string) {
       },
     );
 
+    await invalidateActiveContractsCache();
     revalidatePath("/dashboard/manage/events/contracts");
     revalidatePath("/special-contracts");
+    revalidatePath("/companies");
     return { success: true };
   } catch (error: any) {
     console.error("Gagal menutup kontrak:", error);
@@ -507,8 +696,10 @@ export async function deleteContractAction(contractId: string) {
       .collection("contracts")
       .deleteOne({ _id: new ObjectId(contractId) });
 
+    await invalidateActiveContractsCache();
     revalidatePath("/dashboard/manage/events/contracts");
     revalidatePath("/special-contracts");
+    revalidatePath("/companies");
     return { success: true };
   } catch (error: any) {
     console.error("Gagal menghapus kontrak:", error);

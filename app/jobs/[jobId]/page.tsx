@@ -818,6 +818,15 @@ export default async function JobDetailPage(props: {
                         color="text-emerald-600 dark:text-emerald-400"
                       />
                       <BreakdownRow
+                        label={
+                          localJob?.companyReputationMeta?.tierLabel
+                            ? `Bonus Reputasi Mitra (${localJob.companyReputationMeta.tierLabel}${localJob.companyReputationMeta.bonusPct ? ` +${Math.round(localJob.companyReputationMeta.bonusPct * 100)}%` : ""})`
+                            : "Bonus Reputasi Mitra"
+                        }
+                        value={localJob?.nc?.companyReputation}
+                        color="text-amber-600 dark:text-amber-400"
+                      />
+                      <BreakdownRow
                         label="Nismara Plus Bonus"
                         value={localJob?.nc?.nismaraplus}
                         color="text-blue-600 dark:text-blue-400"

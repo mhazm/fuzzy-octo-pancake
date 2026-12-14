@@ -411,12 +411,12 @@ export default function ContractManageUI({
             >
               <ExternalLink size={16} /> Public Portal
             </Link>
-            <button
-              onClick={handleOpenCreateModal}
+            <Link
+              href="/dashboard/manage/events/contracts/create"
               className="bg-primary text-primary-foreground px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-3 shadow-xl hover:brightness-110 hover:scale-105 active:scale-95 shadow-primary/25"
             >
               <Plus size={18} /> New Contract
-            </button>
+            </Link>
           </div>
         </div>
       </div>

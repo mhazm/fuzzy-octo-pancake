@@ -24,6 +24,7 @@ import {
   Calendar,
   CalendarDays,
   Briefcase,
+  Building2,
   Truck,
   Users,
   Trophy,
@@ -149,6 +150,7 @@ export default function NavbarClient({
     { name: "Jobs Details", href: "/jobs", icon: Briefcase },
     { name: "Coach Terminal", href: "/coach-terminal", icon: Bus },
     { name: "Cargo Market", href: "/cargo-market", icon: Package },
+    { name: "Mitra Perusahaan", href: "/companies", icon: Building2 },
     { name: "Convoy", href: "/convoy", icon: Truck },
     { name: "Mod Workshop", href: "/market", icon: ShoppingCart, separator: true },
     { name: "Community Market", href: "/community-market", icon: Store },
@@ -312,6 +314,27 @@ export default function NavbarClient({
                               <div className="min-w-0">
                                 <p className="text-sm font-bold text-foreground leading-tight">Cargo Market</p>
                                 <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">Pasar kargo dan logistik terbaik dari komunitas</p>
+                              </div>
+                            </NavigationMenuLink>
+                          </li>
+                          <li>
+                            <NavigationMenuLink
+                              render={<Link href="/companies" />}
+                              className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/60 transition-all group/item"
+                            >
+                              <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center group-hover/item:bg-amber-500/20 transition-colors">
+                                <Building2 className="w-4 h-4 text-amber-400" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-foreground leading-tight">
+                                  Mitra Perusahaan{" "}
+                                  <span className="ml-1 text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/15 px-1.5 py-0.5 rounded-full">
+                                    New
+                                  </span>
+                                </p>
+                                <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                                  Reputasi perusahaan mitra ETS2 &amp; ATS dengan bonus hingga +20%
+                                </p>
                               </div>
                             </NavigationMenuLink>
                           </li>

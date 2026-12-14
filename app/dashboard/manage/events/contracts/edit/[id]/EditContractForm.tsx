@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateContractAction } from "@/app/actions/contractActions";
 import Link from "next/link";
-import { Briefcase, Save, ArrowLeft, Loader2, Truck, Bus } from "lucide-react";
+import { Briefcase, Save, ArrowLeft, Loader2, Truck, Bus, Sparkles, Trophy, Lock } from "lucide-react";
 import { formatWIBDateTimeLocal } from "@/lib/utils";
 import { showAlert } from "@/lib/dialog";
 import CityMultiSelect from "@/components/contracts/CityMultiSelect";
+import CompanySingleSelect from "@/components/contracts/CompanySingleSelect";
 
 export default function EditContractForm({ contract }: { contract: any }) {
   const router = useRouter();
@@ -22,6 +23,9 @@ export default function EditContractForm({ contract }: { contract: any }) {
       | "truck"
       | "coach",
     companyName: contract.companyName || "",
+    companyBrandSlug: contract.companyBrandSlug || "",
+    companyAliases: Array.isArray(contract.companyAliases) ? contract.companyAliases : ([] as string[]),
+    companyLogoUrl: contract.companyLogoUrl || "",
     targetCities: Array.isArray(contract.targetCities) ? contract.targetCities : ([] as string[]),
     coachMarketFilter: (
       contract.coachMarketFilter === "company" || contract.coachMarketFilter === "tourist"
@@ -50,6 +54,28 @@ export default function EditContractForm({ contract }: { contract: any }) {
     startDate: initialStartDate,
   });
 
+  const [milestoneEnabled, setMilestoneEnabled] = useState<boolean>(
+    Boolean(contract.milestoneBonus?.enabled)
+  );
+  const [milestoneMetric, setMilestoneMetric] = useState<"jobs" | "distance" | "both">(
+    contract.milestoneBonus?.metric === "distance" || contract.milestoneBonus?.metric === "both"
+      ? contract.milestoneBonus.metric
+      : "jobs"
+  );
+  const [milestoneTiers, setMilestoneTiers] = useState<
+    Array<{ label: string; targetJobs: number; targetDistanceKm: number; bonusPct: number }>
+  >(
+    Array.isArray(contract.milestoneBonus?.tiers) && contract.milestoneBonus.tiers.length > 0
+      ? contract.milestoneBonus.tiers
+      : [
+          { label: "Bronze", targetJobs: 15, targetDistanceKm: 10000, bonusPct: 2 },
+          { label: "Silver", targetJobs: 35, targetDistanceKm: 25000, bonusPct: 4 },
+          { label: "Gold", targetJobs: 60, targetDistanceKm: 50000, bonusPct: 7 },
+        ]
+  );
+  const milestoneApplied = Boolean(contract.milestoneBonus?.applied);
+  const lockedRepBoost = Number(contract.reputationBoostMultiplier || 1);
+
   const isCoach = formData.contractCategory === "coach";
 
   return (
@@ -67,6 +93,18 @@ export default function EditContractForm({ contract }: { contract: any }) {
           setLoading(true);
           try {
             data.set("contractCategory", formData.contractCategory);
+            data.set("companyName", formData.companyName);
+            data.set("companyBrandSlug", formData.companyBrandSlug);
+            data.set("companyAliases", JSON.stringify(formData.companyAliases || []));
+            data.set("companyLogoUrl", formData.companyLogoUrl);
+            data.set(
+              "milestoneBonusJson",
+              JSON.stringify({
+                enabled: milestoneEnabled,
+                metric: milestoneMetric,
+                tiers: milestoneTiers,
+              })
+            );
             data.set("targetCities", JSON.stringify(formData.targetCities));
             data.set("coachMarketFilter", formData.coachMarketFilter);
             data.set("minPassengers", String(formData.minPassengers));
@@ -186,20 +224,171 @@ export default function EditContractForm({ contract }: { contract: any }) {
           </div>
 
           {!isCoach ? (
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground block">
-                Perusahaan Klien
-              </label>
-              <input
-                name="companyName"
-                required={!isCoach}
-                value={formData.companyName}
-                onChange={(e) =>
-                  setFormData({ ...formData, companyName: e.target.value })
-                }
-                className="w-full min-h-[44px] bg-background border border-input rounded-xl px-3.5 py-2.5 text-foreground text-sm outline-none focus:ring-2 focus:ring-ring"
-                placeholder="Nama Perusahaan (Client)"
-              />
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground block">
+                  Perusahaan Mitra Target
+                </label>
+                <CompanySingleSelect
+                  gameId={formData.gameId}
+                  value={{
+                    companyName: formData.companyName,
+                    companyBrandSlug: formData.companyBrandSlug,
+                    companyAliases: formData.companyAliases,
+                    companyLogoUrl: formData.companyLogoUrl,
+                  }}
+                  onChange={(next) =>
+                    setFormData({
+                      ...formData,
+                      companyName: next.companyName,
+                      companyBrandSlug: next.companyBrandSlug,
+                      companyAliases: next.companyAliases,
+                      companyLogoUrl: next.companyLogoUrl,
+                    })
+                  }
+                />
+              </div>
+
+              {/* Read-only Reputation Boost (locked from creation) */}
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-foreground">
+                  <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>
+                    Boost Reputasi Kontrak: <strong>{lockedRepBoost}x</strong>
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                  <Lock className="w-3 h-3" />
+                  Terkunci sejak dibuat
+                </span>
+              </div>
+
+              {/* Milestone Bonus (Editable only if not yet applied) */}
+              <div className="rounded-xl bg-background/60 border border-border p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-500" />
+                    <span className="text-xs font-bold text-foreground">
+                      Bonus Milestone Penutupan Kontrak
+                    </span>
+                  </div>
+                  {milestoneApplied ? (
+                    <span className="text-[11px] font-bold text-emerald-500">
+                      Sudah dicairkan ({contract.milestoneBonus?.achievedTierLabel || "Tercapai"})
+                    </span>
+                  ) : (
+                    <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={milestoneEnabled}
+                        onChange={(e) => setMilestoneEnabled(e.target.checked)}
+                        className="w-4 h-4 accent-amber-500"
+                      />
+                      {milestoneEnabled ? "Aktif" : "Nonaktif"}
+                    </label>
+                  )}
+                </div>
+
+                {milestoneEnabled && !milestoneApplied && (
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: "jobs", label: "Total Job" },
+                          { id: "distance", label: "Total KM" },
+                          { id: "both", label: "Job & KM" },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setMilestoneMetric(m.id)}
+                          className={`py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                            milestoneMetric === m.id
+                              ? "bg-primary/15 border-primary text-primary"
+                              : "bg-card border-border text-muted-foreground"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      {milestoneTiers.map((t, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-card border border-border/60"
+                        >
+                          <input
+                            type="text"
+                            value={t.label}
+                            onChange={(e) =>
+                              setMilestoneTiers((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, label: e.target.value } : it))
+                              )
+                            }
+                            placeholder="Label"
+                            className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs font-bold"
+                          />
+                          {(milestoneMetric === "jobs" || milestoneMetric === "both") && (
+                            <input
+                              type="number"
+                              min={1}
+                              value={t.targetJobs}
+                              onChange={(e) =>
+                                setMilestoneTiers((prev) =>
+                                  prev.map((it, i) =>
+                                    i === idx ? { ...it, targetJobs: Math.max(0, Number(e.target.value || 0)) } : it
+                                  )
+                                )
+                              }
+                              placeholder="Job"
+                              className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs font-bold tabular-nums"
+                            />
+                          )}
+                          {(milestoneMetric === "distance" || milestoneMetric === "both") && (
+                            <input
+                              type="number"
+                              min={100}
+                              step={500}
+                              value={t.targetDistanceKm}
+                              onChange={(e) =>
+                                setMilestoneTiers((prev) =>
+                                  prev.map((it, i) =>
+                                    i === idx
+                                      ? { ...it, targetDistanceKm: Math.max(0, Number(e.target.value || 0)) }
+                                      : it
+                                  )
+                                )
+                              }
+                              placeholder="KM"
+                              className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs font-bold tabular-nums"
+                            />
+                          )}
+                          <input
+                            type="number"
+                            min={0.5}
+                            max={10}
+                            step={0.5}
+                            value={t.bonusPct}
+                            onChange={(e) =>
+                              setMilestoneTiers((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx
+                                    ? { ...it, bonusPct: Math.max(0, Math.min(10, Number(e.target.value || 0))) }
+                                    : it
+                                )
+                              )
+                            }
+                            placeholder="+%"
+                            className="px-2.5 py-1.5 rounded-lg bg-background border border-emerald-500/30 text-xs font-black text-emerald-500 tabular-nums"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <>

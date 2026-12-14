@@ -250,6 +250,13 @@ export default async function SpecialContractsPage({
                             ? `Coaches · ${getCoachFilterShort(contract.coachMarketFilter)}`
                             : "Truck"}
                         </span>
+                        {contract.contractCategory !== "coach" &&
+                          Number(contract.reputationBoostMultiplier || 1) > 1 && (
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border inline-flex items-center gap-1 bg-amber-500/15 text-amber-400 border-amber-500/35">
+                              <Sparkles className="w-3 h-3" />
+                              Reputasi {Number(contract.reputationBoostMultiplier)}x
+                            </span>
+                          )}
                       </div>
                       <h3 className="text-2xl font-bold text-foreground mb-1">
                         {contract.contractName}

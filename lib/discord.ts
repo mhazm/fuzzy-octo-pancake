@@ -145,3 +145,73 @@ export async function deleteDiscordChannel(channelId: string) {
     return false;
   }
 }
+
+/**
+ * Memberikan role Discord ke member di server Nismara Transport
+ */
+export async function addDiscordMemberRole(
+  discordId: string,
+  roleId: string,
+  guildId: string = GUILD_ID,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!DISCORD_BOT_TOKEN) {
+    console.error("[addDiscordMemberRole] DISCORD_BOT_TOKEN is missing");
+    return {
+      ok: false,
+      error: "Layanan sinkronisasi Discord sedang tidak tersedia. Silakan hubungi pengurus.",
+    };
+  }
+  if (!discordId || !roleId) {
+    return {
+      ok: false,
+      error: "Data akun atau role Discord tidak lengkap.",
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://discord.com/api/v10/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(discordId)}/roles/${encodeURIComponent(roleId)}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+          "X-Audit-Log-Reason": "Self-enrollment Beta Tester Nismara Companion via Website",
+        },
+      },
+    );
+
+    if (res.status === 204 || res.ok) {
+      return { ok: true };
+    }
+
+    const errBody = await res.text().catch(() => "");
+    console.error(`[addDiscordMemberRole] Discord returned ${res.status}:`, errBody);
+
+    if (res.status === 404) {
+      return {
+        ok: false,
+        error:
+          "Akun Discord Anda tidak ditemukan di server Nismara Transport. Pastikan Anda sudah bergabung di server Discord kami terlebih dahulu.",
+      };
+    }
+
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error:
+          "Bot belum memiliki izin untuk memberikan role ini di Discord. Silakan laporkan ke pengurus.",
+      };
+    }
+
+    return {
+      ok: false,
+      error: "Gagal memberikan role Beta Tester di Discord. Silakan coba beberapa saat lagi.",
+    };
+  } catch (error) {
+    console.error("[addDiscordMemberRole] Network error:", error);
+    return {
+      ok: false,
+      error: "Koneksi ke server Discord terganggu. Silakan coba lagi sebentar lagi.",
+    };
+  }
+}

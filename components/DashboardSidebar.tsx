@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Truck,
   Briefcase,
+  Building2,
   Coins,
   Settings,
   TriangleAlert,
@@ -110,6 +111,7 @@ export default function DashboardSidebar({
     const driverFleetChildren: NavLeaf[] = [
       { name: "Garage", href: "/dashboard/garage", icon: Truck },
       { name: "Job History", href: "/dashboard/jobs", icon: Briefcase },
+      { name: "Mitra Perusahaan", href: "/companies", icon: Building2 },
       { name: "Insurance", href: "/dashboard/insurance", icon: Shield },
       ...(isTrackerEnabled
         ? [{ name: "Nismara Tracker", href: "/dashboard/tracker", icon: Radio }]

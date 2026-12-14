@@ -1056,6 +1056,7 @@ export default function WebConfigClient({
                 ["storingHeadRoleId", "Head of Storing", "DISCORD_STORING_HEAD_ROLE_ID"],
                 ["storingStaffRoleId", "Staff of Storing", "DISCORD_STORING_STAFF_ROLE_ID"],
                 ["storingMemberRoleId", "Member Divisi Storing", "DISCORD_STORING_MEMBER_ROLE_ID"],
+                ["betaTesterRoleId", "Beta Tester Companion", "DISCORD_BETA_TESTER_ROLE_ID"],
               ] as const
             ).map(([field, label, envName]) => (
               <DiscordEntityPicker

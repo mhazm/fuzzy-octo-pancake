@@ -18,8 +18,14 @@ import {
   ClipboardList,
   Route,
   AlertCircle,
+  Building2,
+  Sparkles,
+  Trophy,
+  ArrowUpRight,
 } from "lucide-react";
 import { getCompanyMembersMap } from "@/lib/trucky";
+import { getCompanyDetailPublicCached } from "@/lib/companyReputationServer";
+import { getCompanyTierStyle } from "@/lib/companyReputation";
 import UserBadges from "@/components/icons/UserBadges";
 import DecoratedAvatar from "@/components/profile/DecoratedAvatar";
 import ContractCountdownBar from "@/components/special-contracts/ContractCountdownBar";
@@ -243,6 +249,66 @@ export default async function ContractDetailPage(props: {
   const totalDistance = Number(contract.totalDistance || 0);
   const totalMass = Number(contract.totalMass || 0);
   const totalPassengers = Number(contract.totalPassengers || 0);
+
+  // Load linked official company reputation (Truck contracts only; Redis-cached)
+  let linkedCompanyRep: {
+    brandSlug: string;
+    game: string;
+    name: string;
+    logoUrl: string;
+    score: number;
+    tier: number;
+    tierLabel: string;
+    uniqueDrivers30d: number;
+  } | null = null;
+  if (!isCoachContract) {
+    let targetSlug = String(contract.companyBrandSlug || "").trim().toLowerCase();
+    if (!targetSlug && contract.companyName) {
+      const matched = await db.collection("companyreputations").findOne(
+        {
+          guildId: contract.guildId || process.env.DISCORD_GUILD_ID || "863959415702028318",
+          gameId: String(contract.gameId || "1"),
+          normalizedNames: String(contract.companyName).trim().toLowerCase(),
+        },
+        { projection: { brandSlug: 1 } }
+      );
+      if (matched?.brandSlug) targetSlug = String(matched.brandSlug);
+    }
+    if (targetSlug) {
+      const repDetail = await getCompanyDetailPublicCached(
+        String(contract.gameId || "1"),
+        targetSlug
+      );
+      if (repDetail?.company) {
+        linkedCompanyRep = {
+          brandSlug: String(repDetail.company.brandSlug || targetSlug),
+          game: String(repDetail.company.game || (contract.gameId === "2" ? "ats" : "ets2")),
+          name: String(repDetail.company.name || contract.companyName || ""),
+          logoUrl: String(repDetail.company.logoUrl || ""),
+          score: Number(repDetail.company.score || 0),
+          tier: Number(repDetail.company.tier || 1),
+          tierLabel: String(repDetail.company.tierLabel || "Mitra Baru"),
+          uniqueDrivers30d: Number(repDetail.company.uniqueDrivers30d || 0),
+        };
+      }
+    }
+  }
+  const repBoostMultiplier = !isCoachContract
+    ? Number(contract.reputationBoostMultiplier || 1)
+    : 1;
+  const milestoneBonus = !isCoachContract && contract.milestoneBonus?.enabled
+    ? contract.milestoneBonus
+    : null;
+  const milestoneTiers: Array<{
+    label: string;
+    targetJobs: number;
+    targetDistanceKm: number;
+    bonusPct: number;
+  }> = milestoneBonus && Array.isArray(milestoneBonus.tiers) ? milestoneBonus.tiers : [];
+  const milestoneMetric: "jobs" | "distance" | "both" =
+    milestoneBonus?.metric === "distance" || milestoneBonus?.metric === "both"
+      ? milestoneBonus.metric
+      : "jobs";
 
   const startLabel = formatWibDateTime(startDateObj);
   const endLabel = endDateObj
@@ -529,6 +595,172 @@ export default async function ContractDetailPage(props: {
           startLabel={startLabel}
           endLabel={endLabel}
         />
+
+        {/* Partner Reputation & Tiered Milestone Section (Truck Special Contracts) */}
+        {!isCoachContract && (linkedCompanyRep || milestoneTiers.length > 0) && (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {linkedCompanyRep && (() => {
+              const tierStyle = getCompanyTierStyle(linkedCompanyRep.score);
+              return (
+                <div
+                  className={`${
+                    milestoneTiers.length > 0 ? "lg:col-span-5" : "lg:col-span-12"
+                  } rounded-3xl bg-card/85 border ${tierStyle.borderClass} p-6 flex flex-col justify-between gap-4`}
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 text-primary" />
+                        Status Reputasi Mitra
+                      </span>
+                      {repBoostMultiplier > 1 && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/35">
+                          Boost Reputasi {repBoostMultiplier}x
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="h-14 px-3.5 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center shrink-0">
+                        {linkedCompanyRep.logoUrl ? (
+                          <img
+                            src={linkedCompanyRep.logoUrl}
+                            alt={linkedCompanyRep.name}
+                            className="h-8 max-w-[120px] w-auto object-contain"
+                          />
+                        ) : (
+                          <Building2 className="w-5 h-5 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg font-extrabold text-foreground truncate">
+                          {linkedCompanyRep.name}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${tierStyle.badgeClass}`}>
+                            {linkedCompanyRep.tierLabel}
+                          </span>
+                          {tierStyle.bonusPct > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              +{tierStyle.bonusPct}% NC &amp; XP
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right tabular-nums shrink-0">
+                        <div className={`text-2xl font-black ${tierStyle.accentTextClass}`}>
+                          {linkedCompanyRep.score.toFixed(1)}%
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {linkedCompanyRep.uniqueDrivers30d}/5 driver (30h)
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${tierStyle.barClass}`}
+                        style={{ width: `${Math.min(100, Math.max(0, linkedCompanyRep.score))}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <Link
+                    href={`/companies/${linkedCompanyRep.game}/${linkedCompanyRep.brandSlug}`}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-muted/60 hover:bg-primary/15 border border-border/60 hover:border-primary/40 text-xs font-bold text-foreground hover:text-primary transition-colors"
+                  >
+                    Lihat Profil &amp; Kontributor Mitra
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              );
+            })()}
+
+            {milestoneTiers.length > 0 && (
+              <div
+                className={`${
+                  linkedCompanyRep ? "lg:col-span-7" : "lg:col-span-12"
+                } rounded-3xl bg-card/85 border border-amber-500/25 p-6 space-y-4`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-500" />
+                    <h3 className="text-sm font-extrabold text-foreground">
+                      Target Milestone Bonus Reputasi
+                    </h3>
+                  </div>
+                  {milestoneBonus?.applied ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                      Tercapai: {milestoneBonus.achievedTierLabel} (+{Number(milestoneBonus.appliedDelta || 0).toFixed(2)}%)
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">
+                      Diberikan otomatis saat kontrak berakhir (tier tertinggi)
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  {milestoneTiers.map((t, idx) => {
+                    const jobsPct =
+                      t.targetJobs > 0 ? Math.min(100, (totalJobsCount / t.targetJobs) * 100) : 100;
+                    const distPct =
+                      t.targetDistanceKm > 0
+                        ? Math.min(100, (totalDistance / t.targetDistanceKm) * 100)
+                        : 100;
+                    const pct =
+                      milestoneMetric === "jobs"
+                        ? jobsPct
+                        : milestoneMetric === "distance"
+                        ? distPct
+                        : Math.min(jobsPct, distPct);
+                    const reached = pct >= 100;
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-2xl p-3.5 border ${
+                          reached
+                            ? "bg-emerald-500/10 border-emerald-500/35"
+                            : "bg-background/60 border-border/60"
+                        } space-y-2`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            {reached ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            )}
+                            <span className="font-extrabold text-foreground">{t.label}</span>
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              {milestoneMetric === "jobs"
+                                ? `${totalJobsCount} / ${t.targetJobs} job`
+                                : milestoneMetric === "distance"
+                                ? `${Math.round(totalDistance).toLocaleString("id-ID")} / ${Number(t.targetDistanceKm).toLocaleString("id-ID")} km`
+                                : `${totalJobsCount}/${t.targetJobs} job • ${Math.round(totalDistance).toLocaleString("id-ID")}/${Number(t.targetDistanceKm).toLocaleString("id-ID")} km`}
+                            </span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 tabular-nums">
+                            +{t.bonusPct}% Reputasi
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              reached ? "bg-emerald-500" : "bg-amber-500"
+                            }`}
+                            style={{ width: `${Math.round(pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Two-Column Content: Leaderboard + Rules */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

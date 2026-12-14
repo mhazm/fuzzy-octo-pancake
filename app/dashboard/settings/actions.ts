@@ -10,6 +10,7 @@ import {
   createDiscordTicketChannel,
   sendDiscordMessage,
   deleteDiscordChannel,
+  addDiscordMemberRole,
 } from "@/lib/discord";
 import { getWebConfig } from "@/lib/webConfig";
 import { redis } from "@/lib/redis";
@@ -393,12 +394,13 @@ export async function getUserSettings() {
 
     if (!user) return null;
 
-    const [haulmpApp, decoCatalog] = await Promise.all([
+    const [haulmpApp, decoCatalog, webConfig] = await Promise.all([
       db.collection("haulmp_applications").findOne(
         { discordId: user.discordId },
         { sort: { createdAt: -1 } },
       ),
       getAvatarDecorationsCatalog({ includeInactive: false }),
+      getWebConfig(),
     ]);
 
     // Pastikan mengembalikan objek plain (stringified) karena ini Server Action
@@ -433,6 +435,8 @@ export async function getUserSettings() {
       haulmpId: user.haulmpId || null,
       isHaulmpDriver: user.isHaulmpDriver || false,
       haulmpApplication: haulmpApp ? JSON.parse(JSON.stringify(haulmpApp)) : null,
+      testParticipation: Boolean(user.test_participation),
+      betaTesterConfigured: Boolean(webConfig.discordRoles.betaTesterRoleId),
       trackerToken: user.test_participation ? (user.trackerToken || null) : null,
       trackerLastSync:
         user.test_participation && user.trackerLastSync
@@ -736,5 +740,91 @@ export async function generateTrackerToken() {
   } catch (error) {
     console.error("Generate Tracker Token Error:", error);
     return { success: false, message: "Terjadi kesalahan internal saat membuat token.", token: null };
+  }
+}
+
+export async function enrollCompanionBetaTester() {
+  const session = await getServerSession(authOptions);
+  if (!session || !session.user?.discordId) {
+    return { success: false, message: "Sesi login berakhir. Silakan masuk kembali." };
+  }
+
+  try {
+    const client = await clientPromise;
+    const db = client.db();
+    const usersCol = db.collection("users");
+    const discordId = String(session.user.discordId);
+
+    const [user, webConfig] = await Promise.all([
+      usersCol.findOne({ discordId }),
+      getWebConfig(),
+    ]);
+
+    if (!user) {
+      return { success: false, message: "Akun Anda tidak ditemukan." };
+    }
+
+    if (!user.isDriver) {
+      return {
+        success: false,
+        message: "Program Beta Tester Nismara Companion hanya terbuka untuk Driver terdaftar Nismara Transport.",
+      };
+    }
+
+    const betaTesterRoleId = (webConfig.discordRoles.betaTesterRoleId || "").trim();
+    if (!betaTesterRoleId) {
+      return {
+        success: false,
+        message: "Role Beta Tester belum diatur oleh manajemen. Silakan hubungi pengurus.",
+      };
+    }
+
+    // Berikan role Beta Tester di server Discord terlebih dahulu
+    const roleResult = await addDiscordMemberRole(discordId, betaTesterRoleId);
+    if (!roleResult.ok) {
+      return {
+        success: false,
+        message: roleResult.error || "Gagal memberikan role Beta Tester di Discord.",
+      };
+    }
+
+    // Hanya tandai valid sebagai Beta Tester setelah role Discord benar-benar berhasil diberikan
+    await usersCol.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          test_participation: true,
+          betaTesterEnrolledAt: user.betaTesterEnrolledAt || new Date(),
+          updatedAt: new Date(),
+        },
+      },
+    );
+
+    // Bersihkan cache sesi agar menu Tracker Hub langsung terbuka tanpa harus login ulang
+    try {
+      await Promise.allSettled([
+        redis.del(`session:profile:${String(user._id)}`),
+        redis.del(`session:profile:${discordId}`),
+      ]);
+    } catch (cacheErr) {
+      console.error("[enrollCompanionBetaTester] Failed clearing session cache:", cacheErr);
+    }
+
+    revalidatePath("/", "layout");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/settings");
+    revalidatePath("/dashboard/tracker");
+    revalidatePath("/livemap");
+
+    return {
+      success: true,
+      message: "Role Beta Tester Discord berhasil diberikan. Akses Nismara Companion sekarang aktif di akun Anda.",
+    };
+  } catch (error) {
+    console.error("[enrollCompanionBetaTester] Error:", error);
+    return {
+      success: false,
+      message: "Terjadi gangguan saat memproses pendaftaran Beta Tester. Silakan coba lagi.",
+    };
   }
 }

@@ -253,6 +253,7 @@ export async function PUT(request: Request) {
         storingHeadRoleId: check(body?.discordRoles?.storingHeadRoleId, "Head of Storing Role ID"),
         storingStaffRoleId: check(body?.discordRoles?.storingStaffRoleId, "Staff of Storing Role ID"),
         storingMemberRoleId: check(body?.discordRoles?.storingMemberRoleId, "Member Divisi Storing Role ID"),
+        betaTesterRoleId: check(body?.discordRoles?.betaTesterRoleId, "Beta Tester Companion Role ID"),
       },
       features: (() => {
         const rawMode = body?.features?.seasonTheme;
@@ -329,6 +330,7 @@ export async function PUT(request: Request) {
     revalidatePath("/dashboard");
     revalidatePath("/rewind/2026");
     revalidatePath("/dashboard/manage/data/web-config");
+    revalidatePath("/dashboard/settings");
     revalidatePath("/dashboard/storing");
     revalidatePath("/dashboard/manage/fleet/service");
     revalidatePath("/dashboard/garage/fleet");
